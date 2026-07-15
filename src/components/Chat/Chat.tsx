@@ -1,21 +1,30 @@
 import { useState } from 'react';
-import type { Product, RecommendedProduct } from '../../types';
+import type { RecommendedProduct } from '../../types';
 import { useCart } from '../../context/CartContext';
 import productsData from '../../data/products.json';
 import './Chat.css';
 
-// Mock-агент для CopilotKit
-const mockAgent = {
-  name: 'mock-agent',
-  description: 'Mock agent for product recommendations',
-  handler: async (messages: { role: string; content: string }[]) => {
-    const lastMessage = messages[messages.length - 1];
-    const content = lastMessage?.content?.toLowerCase() || '';
+// Тип для сообщения чата
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  recommendations?: RecommendedProduct[];
+  addedProduct?: {
+    name: string;
+    quantity: number;
+    total: number;
+    unit: string;
+  };
+}
 
-    if (content.includes('5000') || content.includes('подбери товары') || content.includes('товары на сумму')) {
-      const products = productsData as Product[];
+// Mock-агент с инструментами (tools) как в CopilotKit архитектуре
+const agent = {
+  // Инструменты агента - функции которые он может вызывать
+  tools: {
+    recommendProducts: async ({ budget }: { budget: number }) => {
+      const products = productsData;
       const recommendations: RecommendedProduct[] = [];
-      let remainingBudget = 5000;
+      let remainingBudget = budget;
 
       const shuffledProducts = [...products].sort(() => Math.random() - 0.5);
       
@@ -39,86 +48,127 @@ const mockAgent = {
         if (recommendations.length >= 3) break;
       }
 
-      const totalSum = recommendations.reduce((sum, item) => sum + item.total, 0);
+      return {
+        success: true,
+        recommendations,
+        totalBudget: budget,
+        totalSpent: budget - remainingBudget
+      };
+    }
+  },
+
+  // Обработчик сообщений - принимает решение какой инструмент вызвать
+  processMessage: async (message: string) => {
+    const budgetMatch = message.match(/(\d[\d\s]*)\s*(?:₽|руб|р)/);
+    let budget = 5000;
+    
+    if (budgetMatch) {
+      budget = parseInt(budgetMatch[1].replace(/\s/g, ''));
+    }
+
+    if (message.toLowerCase().includes('подбери') || 
+        message.toLowerCase().includes('товары на сумму') ||
+        message.toLowerCase().includes('посоветуй')) {
+      
+      // Вызываем инструмент recommendProducts через агента
+      const result = await agent.tools.recommendProducts({ budget });
+      
+      const totalSum = result.recommendations.reduce((sum: number, item: RecommendedProduct) => sum + item.total, 0);
       
       return {
-        role: 'assistant',
-        content: `Вот рекомендованные товары на сумму ${totalSum} ₽:`,
-        recommendations: recommendations
+        role: 'assistant' as const,
+        content: `Проанализировав каталог, подобрал для вас ${result.recommendations.length} товара на сумму ${totalSum} ₽ (бюджет: ${budget} ₽):`,
+        recommendations: result.recommendations
       };
     }
 
     return {
-      role: 'assistant',
-      content: 'Извините, я могу помочь вам подобрать товары. Попробуйте написать: "Подбери товары на сумму до 5 000 ₽"',
-      recommendations: null
+      role: 'assistant' as const,
+      content: 'Я могу помочь подобрать товары под ваш бюджет. Напишите, например: "Подбери товары на сумму до 5 000 ₽"',
+      recommendations: undefined
     };
   }
 };
 
-// Компонент для отображения рекомендованного товара в чате
+// Компонент карточки рекомендованного товара (интерактивный)
 const RecommendedProductCard: React.FC<{
   product: RecommendedProduct;
   onAdd: (product: RecommendedProduct) => void;
 }> = ({ product, onAdd }) => {
   const [added, setAdded] = useState(false);
 
+  const productFromCatalog = productsData.find(p => p.name === product.name);
+  const unit = productFromCatalog?.unit || 'шт.';
+
   const handleAdd = () => {
-    const productData = (productsData as Product[]).find(p => p.name === product.name);
-    if (productData) {
-      onAdd(product);
-      setAdded(true);
-    }
+    onAdd(product);
+    setAdded(true);
   };
+
+  if (added) {
+    return (
+      <div className="recommended-card added">
+        <h4>✅ {product.name}</h4>
+        <p>Добавлено в корзину</p>
+        <p>Количество: {product.quantity} {unit}</p>
+        <p className="total">Сумма: {product.total} ₽</p>
+      </div>
+    );
+  }
 
   return (
     <div className="recommended-card">
       <h4>{product.name}</h4>
       <div className="recommended-details">
-        <p>Цена: {product.price} ₽/{(productsData as Product[]).find(p => p.name === product.name)?.unit || 'шт.'}</p>
-        <p>Количество: {product.quantity} {(productsData as Product[]).find(p => p.name === product.name)?.unit || 'шт.'}</p>
-        <p className="total">Сумма: {product.total} ₽</p>
+        <p>💰 Цена: {product.price} ₽/{unit}</p>
+        <p>📦 Количество: {product.quantity} {unit}</p>
+        <p className="total">💵 Сумма: {product.total} ₽</p>
       </div>
-      {!added ? (
-        <button onClick={handleAdd} className="add-recommended-btn">
-          Добавить
-        </button>
-      ) : (
-        <div className="added-message">
-          <p>✅ {product.name} добавлено.</p>
-          <p>Количество: {product.quantity} {(productsData as Product[]).find(p => p.name === product.name)?.unit || 'шт.'}</p>
-          <p>Сумма: {product.total} ₽</p>
-        </div>
-      )}
+      <button onClick={handleAdd} className="add-recommended-btn">
+        Добавить в корзину
+      </button>
     </div>
   );
 };
 
-interface ChatMessage {
-  role: string;
-  content: string;
-  recommendations?: RecommendedProduct[] | null;
-}
-
+// Основной компонент чата
 const ChatContent: React.FC = () => {
   const { addToCart } = useCart();
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      role: 'assistant',
+      content: 'Здравствуйте! Я ИИ-помощник HoReCa Market. Могу подобрать товары под ваш бюджет. Напишите, например: "Подбери товары на сумму до 5 000 ₽"'
+    }
+  ]);
   const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
   const handleSend = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || isLoading) return;
 
-    const userMessage = { role: 'user', content: input };
-    const newMessages = [...chatMessages, userMessage];
-    setChatMessages(newMessages);
+    const userMessage: ChatMessage = { role: 'user', content: input };
+    setMessages(prev => [...prev, userMessage]);
     setInput('');
+    setIsLoading(true);
 
-    const response = await mockAgent.handler(newMessages);
-    setChatMessages([...newMessages, response]);
+    try {
+      // Задержка для имитации работы AI (как при реальном API запросе)
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
+      const response = await agent.processMessage(userMessage.content);
+      setMessages(prev => [...prev, response]);
+    } catch {
+      setMessages(prev => [...prev, {
+        role: 'assistant',
+        content: 'Извините, произошла ошибка при обработке запроса. Попробуйте ещё раз.'
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleAddRecommendation = (product: RecommendedProduct) => {
-    const productData = (productsData as Product[]).find(p => p.name === product.name);
+    const productData = productsData.find(p => p.name === product.name);
     if (productData) {
       addToCart(productData, product.quantity);
     }
@@ -127,12 +177,13 @@ const ChatContent: React.FC = () => {
   return (
     <div className="chat-container">
       <div className="chat-messages">
-        {chatMessages.map((msg, index) => (
+        {messages.map((msg, index) => (
           <div key={index} className={`message ${msg.role}`}>
-            <p>{msg.content}</p>
-            {msg.recommendations && (
+            <p className="message-content">{msg.content}</p>
+            
+            {msg.recommendations && msg.recommendations.length > 0 && (
               <div className="recommendations">
-                {msg.recommendations.map((rec: RecommendedProduct, idx: number) => (
+                {msg.recommendations.map((rec, idx) => (
                   <RecommendedProductCard
                     key={idx}
                     product={rec}
@@ -141,9 +192,28 @@ const ChatContent: React.FC = () => {
                 ))}
               </div>
             )}
+            
+            {msg.addedProduct && (
+              <div className="added-message">
+                <p>✅ {msg.addedProduct.name} добавлено.</p>
+                <p>Количество: {msg.addedProduct.quantity} {msg.addedProduct.unit}</p>
+                <p>Сумма: {msg.addedProduct.total} ₽</p>
+              </div>
+            )}
           </div>
         ))}
+        
+        {isLoading && (
+          <div className="message assistant loading">
+            <div className="typing-indicator">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+          </div>
+        )}
       </div>
+      
       <div className="chat-input">
         <input
           type="text"
@@ -151,13 +221,17 @@ const ChatContent: React.FC = () => {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleSend()}
           placeholder="Напишите запрос, например: Подбери товары на сумму до 5 000 ₽"
+          disabled={isLoading}
         />
-        <button onClick={handleSend}>Отправить</button>
+        <button onClick={handleSend} disabled={isLoading || !input.trim()}>
+          {isLoading ? '⏳' : '📤'}
+        </button>
       </div>
     </div>
   );
 };
 
+// Компонент чата с кнопкой открытия
 const Chat: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -166,6 +240,7 @@ const Chat: React.FC = () => {
       <button 
         className="chat-toggle-btn"
         onClick={() => setIsOpen(!isOpen)}
+        title="Открыть ИИ-помощника"
       >
         💬 ИИ-помощник
       </button>
@@ -174,7 +249,7 @@ const Chat: React.FC = () => {
         <div className="chat-modal-overlay" onClick={() => setIsOpen(false)}>
           <div className="chat-modal" onClick={(e) => e.stopPropagation()}>
             <div className="chat-header">
-              <h3>ИИ-помощник HoReCa</h3>
+              <h3>🤖 ИИ-помощник HoReCa</h3>
               <button onClick={() => setIsOpen(false)} className="close-btn">✕</button>
             </div>
             <ChatContent />
