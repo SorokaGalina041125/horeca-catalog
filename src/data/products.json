@@ -1,0 +1,66 @@
+[
+  {
+    "id": 1,
+    "name": "Лапы куриные",
+    "supplier": "Птицефабрика №1",
+    "unit": "кг",
+    "price": 100,
+    "image": "https://images.unsplash.com/photo-1615937722923-67f6deaf2cc9?w=300"
+  },
+  {
+    "id": 2,
+    "name": "Филе куриное",
+    "supplier": "Птицефабрика №1",
+    "unit": "кг",
+    "price": 350,
+    "image": "https://images.unsplash.com/photo-1604503468506-a8da13d82791?w=300"
+  },
+  {
+    "id": 3,
+    "name": "Голень куриная",
+    "supplier": "Птицефабрика №2",
+    "unit": "кг",
+    "price": 250,
+    "image": "https://images.unsplash.com/photo-1501200291289-c5a76c232e5f?w=300"
+  },
+  {
+    "id": 4,
+    "name": "Крылья куриные",
+    "supplier": "Птицефабрика №2",
+    "unit": "кг",
+    "price": 180,
+    "image": "https://images.unsplash.com/photo-1625938145741-ea0b0e5af07f?w=300"
+  },
+  {
+    "id": 5,
+    "name": "Сливки 33%",
+    "supplier": "Молокозавод",
+    "unit": "шт",
+    "price": 280,
+    "image": "https://images.unsplash.com/photo-1550583724-b2692b85b150?w=300"
+  },
+  {
+    "id": 6,
+    "name": "Сыр для пиццы",
+    "supplier": "Сыроварня",
+    "unit": "кг",
+    "price": 650,
+    "image": "https://images.unsplash.com/photo-1486297678162-eb2a19b0a32d?w=300"
+  },
+  {
+    "id": 7,
+    "name": "Томаты",
+    "supplier": "Овощная база",
+    "unit": "кг",
+    "price": 210,
+    "image": "https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=300"
+  },
+  {
+    "id": 8,
+    "name": "Молоко",
+    "supplier": "Молокозавод",
+    "unit": "шт",
+    "price": 120,
+    "image": "https://images.unsplash.com/photo-1563636619-e9143da7973b?w=300"
+  }
+]
